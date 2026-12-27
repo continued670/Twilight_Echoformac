@@ -1,5 +1,7 @@
 #include "MockCoreAudioHost.h"
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -160,14 +162,15 @@ bool MockCoreAudioHost::acquireHogMode(CoreAudioDeviceID deviceId, int32_t* exis
     if (error) *error = "mock hog mode failure";
     return false;
   }
-  if (existingHogOwnerPid != -1) return false;
+  if (existingHogOwnerPid != -1 && existingHogOwnerPid != static_cast<int32_t>(getpid())) return false;
   ownerPidDeviceId = deviceId;
-  existingHogOwnerPid = 42;
+  if (existingHogOwnerPid == -1) existingHogOwnerPid = 42;
   return true;
 }
 
 bool MockCoreAudioHost::ownsHogMode(CoreAudioDeviceID deviceId) {
-  return findDevice(deviceId) && ownerPidDeviceId == deviceId && existingHogOwnerPid == 42;
+  return findDevice(deviceId) && ownerPidDeviceId == deviceId &&
+         (existingHogOwnerPid == 42 || existingHogOwnerPid == static_cast<int32_t>(getpid()));
 }
 
 void MockCoreAudioHost::releaseHogMode(CoreAudioDeviceID deviceId) {

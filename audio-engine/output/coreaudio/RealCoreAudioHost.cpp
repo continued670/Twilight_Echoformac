@@ -11,8 +11,10 @@
 #include <dispatch/dispatch.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -274,7 +276,13 @@ bool RealCoreAudioHost::acquireHogMode(CoreAudioDeviceID deviceId, int32_t* exis
   int32_t owner = -1;
   if (!hogModeOwnerPid(deviceId, &owner, error)) return false;
   if (existingOwnerPid) *existingOwnerPid = owner;
-  // Do not toggle an existing owner, including another output in this process.
+  // A previous close in this process may still be releasing Hog Mode. Reuse our
+  // own ownership instead of toggling it off (which would race the new open).
+  if (owner == static_cast<int32_t>(getpid())) {
+    if (error) error->clear();
+    return true;
+  }
+  // Never take Hog Mode away from another process.
   if (owner != -1) {
     if (error) *error = "CoreAudio 设备已被独占，PID " + std::to_string(owner);
     return false;
@@ -303,6 +311,11 @@ bool RealCoreAudioHost::ownsHogMode(CoreAudioDeviceID deviceId) {
 
 void RealCoreAudioHost::releaseHogMode(CoreAudioDeviceID deviceId) {
   coreaudio::releaseHogMode(deviceId);
+  // AudioObjectSetPropertyData may publish the release asynchronously. Wait
+  // briefly so an immediate reopen does not see this process as the old owner.
+  for (int attempt = 0; attempt < 25 && coreaudio::ownsHogMode(deviceId); ++attempt) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
 }
 
 bool RealCoreAudioHost::findHalOutputUnit(std::string* error) {

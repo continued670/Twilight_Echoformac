@@ -273,6 +273,7 @@ class TwilightAudioEngine {
   OutputConfig outputConfig_;
   bool outputRoutePending_ = false;
   bool pausedOutputReleased_ = false;
+  std::chrono::steady_clock::time_point lastVolumeRerouteAt_{};
   bool pauseAtTrackEnd_ = false;
   std::unique_ptr<AudioPipeline> pipeline_;
   TAE_EventCallback eventCallback_ = nullptr;

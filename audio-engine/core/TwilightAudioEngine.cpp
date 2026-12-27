@@ -1210,7 +1210,12 @@ TAE_Result TwilightAudioEngine::setVolume(double volume) {
       pipeline_->setVolume(info_.volume);
       applyPipelineStatusLocked(pipeline_->status());
     }
-    if (pipeline_ && info_.state != PlaybackState::Stopped && !pausedOutputReleased_) {
+    const auto now = std::chrono::steady_clock::now();
+    const bool rerouteSettled =
+        lastVolumeRerouteAt_ == std::chrono::steady_clock::time_point{} ||
+        now - lastVolumeRerouteAt_ >= std::chrono::milliseconds(250);
+    if (pipeline_ && info_.state != PlaybackState::Stopped && !pausedOutputReleased_ &&
+        rerouteSettled && !pipeline_->isRerouteInProgress()) {
       if (!shouldReroutePipelineLocked(&rerouteReason, &reroutePosition, &rerouteState)) {
         publishStateLocked();
       }
@@ -1218,6 +1223,7 @@ TAE_Result TwilightAudioEngine::setVolume(double volume) {
       updatePerfectLocked();
       publishStateLocked();
     }
+    if (!rerouteReason.empty()) lastVolumeRerouteAt_ = now;
   }
   if (!rerouteReason.empty()) {
     return restartCurrentPlaybackForReroute(reroutePosition, rerouteState, rerouteReason, "volume");

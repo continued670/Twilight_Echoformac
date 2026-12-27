@@ -1,3 +1,5 @@
+#include <unistd.h>
+
 #include "../output/coreaudio/CoreAudioBackend.h"
 #include "../output/coreaudio/CoreAudioExclusiveBackend.h"
 #include "../output/coreaudio/CoreAudioRenderUtils.h"
@@ -181,6 +183,20 @@ void testCoreAudioHogPrecheckRejectsOwnedDevice() {
   assert(error.find("already hogged by pid 1234") != std::string::npos);
   assert(rawHost->hogModeOwnerPidCalls == 1);
   assert(rawHost->acquireHogModeCalls == 0);
+}
+
+void testCoreAudioHogAdoptsOwnProcessOwner() {
+  auto host = makeHost();
+  auto* rawHost = host.get();
+  rawHost->existingHogOwnerPid = static_cast<int32_t>(getpid());
+  CoreAudioExclusiveBackend backend(std::move(host));
+  std::string error;
+  assert(backend.open("auto", sourceFormat(), &error));
+  assert(rawHost->acquireHogModeCalls == 1);
+  assert(rawHost->releaseHogModeCalls == 0);
+  backend.close();
+  assert(rawHost->releaseHogModeCalls == 1);
+  assert(rawHost->existingHogOwnerPid == -1);
 }
 
 void testCoreAudioHogAcquireRelease() {
@@ -967,6 +983,7 @@ int main() {
   testRealCoreAudioHostAudioUnitCallbackUsesNonOwningBuffers();
   testRealCoreAudioHostInstallsNativeDeviceLostListeners();
   testCoreAudioHogPrecheckRejectsOwnedDevice();
+  testCoreAudioHogAdoptsOwnProcessOwner();
   testCoreAudioHogAcquireRelease();
   testCoreAudioSharedDoesNotReconfigureOtherClients();
   testCoreAudioExclusiveRestoresOnlyOwnedSettings();

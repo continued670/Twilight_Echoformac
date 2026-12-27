@@ -5723,6 +5723,11 @@ void AudioPipeline::setRerouteInProgress(bool active, const std::string& reason)
   }
 }
 
+bool AudioPipeline::isRerouteInProgress() const {
+  std::lock_guard lock(mutex_);
+  return rerouteInProgress_;
+}
+
 bool AudioPipeline::consumeEnded() {
   return ended_.exchange(false);
 }

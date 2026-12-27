@@ -212,6 +212,7 @@ class AudioPipeline {
   /** True when volume/rate/routing/DSP would force a DSD source onto PCM. */
   bool processingForcesDsdPcmFallback() const;
   void setRerouteInProgress(bool active, const std::string& reason = {});
+  bool isRerouteInProgress() const;
 
   // Deterministic diagnostics used by the native lifecycle stress gate.
   size_t renderDspGraphGenerationCountForTests() const;

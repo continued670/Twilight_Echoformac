@@ -369,7 +369,16 @@ bool CoreAudioExclusiveBackend::open(const std::string& deviceId, const AudioFor
     impl_->deviceId = 0;
     return false;
   }
-  if (existingOwnerPid != -1) {
+  if (existingOwnerPid == static_cast<int32_t>(getpid())) {
+    // Our own previous route is still finishing its Hog Mode release after a
+    // volume/DSP reroute. Give it a moment, then adopt the device rather than
+    // failing the reroute.
+    for (int attempt = 0; attempt < 25 && existingOwnerPid == static_cast<int32_t>(getpid()); ++attempt) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      if (!impl_->host->hogModeOwnerPid(selectedDevice, &existingOwnerPid, &ownerError)) break;
+    }
+  }
+  if (existingOwnerPid != -1 && existingOwnerPid != static_cast<int32_t>(getpid())) {
     const std::string reason = "device already hogged by pid " + std::to_string(existingOwnerPid);
     impl_->recordFailure("hog_mode_failed", reason, error);
     impl_->deviceId = 0;
