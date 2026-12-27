@@ -489,6 +489,8 @@ pub struct TwilightDesktopApp {
     audio_presentation_suspended: bool,
     spectrum_lease_active: bool,
     spectrum_presented: bool,
+    compact_visualizer_bands: Vec<f32>,
+    last_spectrum_smooth_at: Option<Instant>,
     observed_output_stage: Option<OutputStageStatus>,
     last_output_stage_poll: Option<Instant>,
     cast_playback_info: Option<PlaybackInfo>,

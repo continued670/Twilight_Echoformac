@@ -427,6 +427,7 @@ impl PreviewController {
             spectrum: spectrum_f32,
             waveform: waveform_f32,
             waveform_peaks: Vec::new(),
+            compact_bands: Vec::new(),
         };
 
         if let Some(t) = cur_track {

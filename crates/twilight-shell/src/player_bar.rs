@@ -876,6 +876,29 @@ pub fn compact_waveform_bands(waveform: &[f32], band_count: usize) -> Vec<f32> {
         .collect()
 }
 
+/// Time-domain smoothing for the compact skyline. FFT magnitudes and adaptive
+/// gain jump between polls, so raw bands look choppy even when audio is steady.
+/// Fast attack preserves transients; slower release avoids flicker.
+pub fn smooth_visualizer_bands(
+    previous: &[f32],
+    target: &[f32],
+    dt_seconds: f32,
+) -> Vec<f32> {
+    let dt = dt_seconds.clamp(0.001, 0.15);
+    let attack = 1.0 - (-dt * 32.0).exp();
+    let release = 1.0 - (-dt * 10.0).exp();
+    target
+        .iter()
+        .enumerate()
+        .map(|(i, &next)| {
+            let next = clamp_unit_f32(next);
+            let prev = previous.get(i).copied().unwrap_or(next);
+            let alpha = if next >= prev { attack } else { release };
+            clamp_unit_f32(prev + (next - prev) * alpha)
+        })
+        .collect()
+}
+
 /// Blends spectral FFT curves with transient waveform detail (`compactSkylineBands`).
 pub fn compact_skyline_bands(spectrum: &[f32], waveform: &[f32], band_count: usize) -> Vec<f32> {
     let spectral = compact_visualizer_bands(spectrum, band_count);
@@ -3903,19 +3926,11 @@ pub(crate) fn render_player_bar_interactive_with_theme(
     if geometry.presentation.mode == PlayerBarMode::Compact
         && geometry.visualizer_stage_height_px > 0.0
     {
-        let bands = compact_skyline_bands(
-            if model.playback.is_playing {
-                &model.playback.spectrum
-            } else {
-                &[]
-            },
-            if model.playback.is_playing {
-                &model.playback.waveform
-            } else {
-                &[]
-            },
-            COMPACT_VISUALIZER_BAND_COUNT,
-        );
+        let bands = if model.playback.is_playing && !model.playback.compact_bands.is_empty() {
+            model.playback.compact_bands.clone()
+        } else {
+            compact_skyline_bands(&[], &[], COMPACT_VISUALIZER_BAND_COUNT)
+        };
         let mut skyline = div()
             .flex()
             .flex_row()

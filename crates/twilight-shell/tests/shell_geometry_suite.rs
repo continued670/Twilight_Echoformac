@@ -26,6 +26,7 @@ use twilight_shell::player_bar::{
     STANDARD_PLAYER_HEIGHT_ATTACHED_LYRIC_PX, STANDARD_PLAYER_HEIGHT_DEFAULT_PX,
     STANDARD_PLAYER_MAX_WIDTH_PX, STANDARD_PLAYER_RADIUS_PX, STANDARD_PLAYER_SIDE_MARGIN_PX,
     compact_skyline_bands, compute_standard_bar_height_px, normalize_player_bar_regions,
+    smooth_visualizer_bands,
     resolve_player_bar_geometry, resolve_player_bar_presentation, should_reveal_for_pointer,
     unplaced_player_bar_controls,
 };
@@ -539,6 +540,19 @@ fn player_bar_modes_15_controls_autohide_and_160_band_skyline() {
     assert_eq!(skyline.len(), 160);
     assert!(skyline.iter().all(|&b| (0.0..=1.0).contains(&b)));
     assert!(skyline[0] > skyline[150]);
+
+}
+
+#[test]
+fn compact_visualizer_bands_smooth_across_polls() {
+    // Fast attack follows a rising band, slow release damps a one-frame spike
+    // so jitter does not turn into visible flicker.
+    let attack = smooth_visualizer_bands(&[0.2], &[1.0], 1.0 / 60.0);
+    assert!(attack[0] > 0.2 + 0.35 * (1.0 - 0.2));
+    let release = smooth_visualizer_bands(&[0.9], &[0.0], 1.0 / 60.0);
+    assert!(release[0] > 0.7 && release[0] < 0.9);
+    let steady = smooth_visualizer_bands(&[0.5, 0.3], &[0.5, 0.3], 1.0 / 60.0);
+    assert!((steady[0] - 0.5).abs() < 1e-5 && (steady[1] - 0.3).abs() < 1e-5);
 }
 
 #[test]

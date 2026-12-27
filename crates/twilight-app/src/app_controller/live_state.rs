@@ -381,6 +381,8 @@ impl TwilightDesktopApp {
         if !sampling && std::mem::take(&mut self.spectrum_presented) {
             self.island_spectrum_analyzer = None;
             self.last_island_spectrum_at = None;
+            self.last_spectrum_smooth_at = None;
+            self.compact_visualizer_bands.clear();
             self.island_wave_energies = [0.; 6];
             if self.playing_music.read(cx).stage.energy != 0. {
                 self.playing_music.update(cx, |page, cx| {
@@ -520,10 +522,27 @@ impl TwilightDesktopApp {
                     cx.notify();
                 });
             }
+            let target_bands = twilight_shell::player_bar::compact_skyline_bands(
+                &spec,
+                &wave,
+                twilight_shell::player_bar::COMPACT_VISUALIZER_BAND_COUNT,
+            );
+            let dt = self
+                .last_spectrum_smooth_at
+                .map(|last| now.duration_since(last).as_secs_f32())
+                .unwrap_or(1.0 / 60.0);
+            self.last_spectrum_smooth_at = Some(now);
+            self.compact_visualizer_bands = twilight_shell::player_bar::smooth_visualizer_bands(
+                &self.compact_visualizer_bands,
+                &target_bands,
+                dt,
+            );
+            let bands = self.compact_visualizer_bands.clone();
             self.shell.update(cx, |sh, cx| {
                 if sh.model.playback.spectrum != spec || sh.model.playback.waveform != wave {
                     sh.model.playback.spectrum = spec;
                     sh.model.playback.waveform = wave;
+                    sh.model.playback.compact_bands = bands;
                     if compact_visible {
                         cx.notify();
                     }

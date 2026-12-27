@@ -138,6 +138,8 @@ pub struct ShellPlaybackState {
     pub waveform: Vec<f32>,
     #[serde(default)]
     pub waveform_peaks: Vec<f32>,
+    #[serde(skip)]
+    pub compact_bands: Vec<f32>,
 }
 
 impl Default for ShellPlaybackState {
@@ -167,6 +169,7 @@ impl Default for ShellPlaybackState {
             spectrum: Vec::new(),
             waveform: Vec::new(),
             waveform_peaks: Vec::new(),
+            compact_bands: Vec::new(),
         }
     }
 }

@@ -1817,6 +1817,7 @@ pub fn build_seeded_state_bundle(covers: &TourCoverAssets) -> SeededStateBundle 
         spectrum: compute_synthetic_visualizer(7.0).spectrum_bins,
         waveform: compute_synthetic_visualizer(7.0).waveform_samples,
         waveform_peaks: Vec::new(),
+        compact_bands: Vec::new(),
     };
 
     let shell_queue = QueueDrawerState {
