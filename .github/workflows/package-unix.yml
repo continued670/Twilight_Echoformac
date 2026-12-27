@@ -31,11 +31,16 @@ on:
         type: string
         default: Px-asen/Twilight_Echo
 
+  push:
+    branches:
+      - main
+      - ci/package-unix-run
+
 permissions:
   contents: read
 
 concurrency:
-  group: package-unix-${{ github.ref }}-${{ inputs.platform }}
+  group: package-unix-${{ github.ref }}-${{ inputs.platform || 'both' }}
   cancel-in-progress: false
 
 jobs:
@@ -48,7 +53,7 @@ jobs:
       - id: matrix
         shell: bash
         run: |
-          case '${{ inputs.platform }}' in
+          case '${{ inputs.platform || 'both' }}' in
             linux)
               echo 'value={"include":[{"platform":"linux","runner":"ubuntu-24.04","artifact_suffix":"linux-x86_64"}]}' >> "$GITHUB_OUTPUT"
               ;;
@@ -74,7 +79,7 @@ jobs:
       matrix: ${{ fromJSON(needs.select-platforms.outputs.matrix) }}
     env:
       CARGO_TERM_COLOR: always
-      TE_PROFILE: ${{ inputs.profile }}
+      TE_PROFILE: ${{ inputs.profile || 'release-fast' }}
 
     steps:
       - name: Check out source
@@ -147,8 +152,8 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/automix-release"
           mkdir -p "$root/download" "$root/extract" "$root/models"
-          release='${{ inputs.automix_release }}'
-          repo='${{ inputs.automix_repo }}'
+          release='${{ inputs.automix_release || 'v1.0.0+nova.official' }}'
+          repo='${{ inputs.automix_repo || 'Px-asen/Twilight_Echo' }}'
           asset="$(gh release view "$release" --repo "$repo" --json assets --jq '.assets[] | select(.name | endswith("-portable.zip")) | .name' | head -n 1)"
           test -n "$asset"
           gh release download "$release" --repo "$repo" --pattern "$asset" --dir "$root/download"
