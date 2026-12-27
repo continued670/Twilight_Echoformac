@@ -25,12 +25,22 @@ on:
         required: true
         type: string
         default: v1.0.0+nova.official
+      automix_repo:
+        description: Repository that owns the AutoMix release (forks point this at the upstream)
+        required: true
+        type: string
+        default: Px-asen/Twilight_Echo
+
+  push:
+    branches:
+      - main
+      - ci/package-unix-run
 
 permissions:
   contents: read
 
 concurrency:
-  group: package-unix-${{ github.ref }}-${{ inputs.platform }}
+  group: package-unix-${{ github.ref }}-${{ inputs.platform || 'both' }}
   cancel-in-progress: false
 
 jobs:
@@ -43,15 +53,15 @@ jobs:
       - id: matrix
         shell: bash
         run: |
-          case '${{ inputs.platform }}' in
+          case '${{ inputs.platform || 'both' }}' in
             linux)
               echo 'value={"include":[{"platform":"linux","runner":"ubuntu-24.04","artifact_suffix":"linux-x86_64"}]}' >> "$GITHUB_OUTPUT"
               ;;
             macos)
-              echo 'value={"include":[{"platform":"macos","runner":"macos-14","artifact_suffix":"macos-arm64"}]}' >> "$GITHUB_OUTPUT"
+              echo 'value={"include":[{"platform":"macos","runner":"macos-latest","artifact_suffix":"macos-arm64"}]}' >> "$GITHUB_OUTPUT"
               ;;
             both)
-              echo 'value={"include":[{"platform":"linux","runner":"ubuntu-24.04","artifact_suffix":"linux-x86_64"},{"platform":"macos","runner":"macos-14","artifact_suffix":"macos-arm64"}]}' >> "$GITHUB_OUTPUT"
+              echo 'value={"include":[{"platform":"linux","runner":"ubuntu-24.04","artifact_suffix":"linux-x86_64"},{"platform":"macos","runner":"macos-latest","artifact_suffix":"macos-arm64"}]}' >> "$GITHUB_OUTPUT"
               ;;
             *)
               echo "Unsupported platform: ${{ inputs.platform }}" >&2
@@ -63,13 +73,13 @@ jobs:
     needs: select-platforms
     name: ${{ matrix.platform }} desktop package
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select-platforms.outputs.matrix) }}
     env:
       CARGO_TERM_COLOR: always
-      TE_PROFILE: ${{ inputs.profile }}
+      TE_PROFILE: ${{ inputs.profile || 'release-fast' }}
 
     steps:
       - name: Check out source
@@ -113,6 +123,8 @@ jobs:
           ffmpeg="$(brew --prefix ffmpeg@7)"
           ebur="$(brew --prefix libebur128)"
           echo "$ffmpeg/bin" >> "$GITHUB_PATH"
+          # Without a target the engine requires the runner's own macOS version.
+          echo "MACOSX_DEPLOYMENT_TARGET=14.0" >> "$GITHUB_ENV"
           echo "PKG_CONFIG_PATH=$ffmpeg/lib/pkgconfig:$ebur/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
           echo "CMAKE_PREFIX_PATH=$ffmpeg:$ebur:$(brew --prefix)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}" >> "$GITHUB_ENV"
           xcrun -sdk macosx metal --version
@@ -122,7 +134,13 @@ jobs:
         run: |
           set -euo pipefail
           decoder="$(command -v 7zz || command -v 7z)"
+          # Package managers install a wrapper that names a path on this runner.
+          if [[ "$(head -c 2 "$decoder")" == '#!' ]]; then
+            decoder="$(sed -nE 's/^exec "?([^" ]+)"?.*/\1/p' "$decoder" | head -n 1)"
+          fi
           test -x "$decoder"
+          file -L "$decoder"
+          "$decoder" i > /dev/null
           echo "TWILIGHT_7ZA_EXE=$decoder" >> "$GITHUB_ENV"
           echo "TE_7ZIP_LICENSE=$GITHUB_WORKSPACE/resources/automix-stems/7zip-LICENSE.txt" >> "$GITHUB_ENV"
 
@@ -134,10 +152,11 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/automix-release"
           mkdir -p "$root/download" "$root/extract" "$root/models"
-          release='${{ inputs.automix_release }}'
-          asset="$(gh release view "$release" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name | endswith("-portable.zip")) | .name' | head -n 1)"
+          release='${{ inputs.automix_release || 'v1.0.0+nova.official' }}'
+          repo='${{ inputs.automix_repo || 'Px-asen/Twilight_Echo' }}'
+          asset="$(gh release view "$release" --repo "$repo" --json assets --jq '.assets[] | select(.name | endswith("-portable.zip")) | .name' | head -n 1)"
           test -n "$asset"
-          gh release download "$release" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$root/download"
+          gh release download "$release" --repo "$repo" --pattern "$asset" --dir "$root/download"
           unzip -q "$root/download/$asset" -d "$root/extract"
           beat="$(find "$root/extract" -type f -name beat-this.tamg -print -quit)"
           yamnet="$(find "$root/extract" -type f -name yamnet.tamg -print -quit)"
@@ -153,7 +172,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          package="$RUNNER_TEMP/twilight-echo-gpui"
+          package="$RUNNER_TEMP/TwilightEcho-GPUI"
           archive="$RUNNER_TEMP/TwilightEcho-GPUI-${{ matrix.artifact_suffix }}-${GITHUB_SHA}.tar.gz"
           rm -rf "$package"
           bash scripts/desktop-unix.sh build
@@ -161,11 +180,13 @@ jobs:
           test -x "$package/twilight-echo-gpui"
           test -f "$package/automix-native/beat-this.tamg"
           test -f "$package/automix-native/yamnet.tamg"
-          tar -C "$package" -czf "$archive" .
+          tar -C "$RUNNER_TEMP" -czf "$archive" TwilightEcho-GPUI
+          cd "$RUNNER_TEMP"
+          name="$(basename "$archive")"
           if command -v sha256sum >/dev/null; then
-            sha256sum "$archive" > "$archive.sha256"
+            sha256sum "$name" > "$name.sha256"
           else
-            shasum -a 256 "$archive" > "$archive.sha256"
+            shasum -a 256 "$name" > "$name.sha256"
           fi
 
       - name: Upload Unix package
@@ -176,4 +197,30 @@ jobs:
             ${{ runner.temp }}/TwilightEcho-GPUI-${{ matrix.artifact_suffix }}-${{ github.sha }}.tar.gz
             ${{ runner.temp }}/TwilightEcho-GPUI-${{ matrix.artifact_suffix }}-${{ github.sha }}.tar.gz.sha256
           if-no-files-found: error
+          retention-days: 14
+
+      # Runs after the upload so a failing package can still be downloaded and examined.
+      - name: Start the extracted package outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/extracted"
+          tar -C "$RUNNER_TEMP/extracted" -xzf "$RUNNER_TEMP/TwilightEcho-GPUI-${{ matrix.artifact_suffix }}-${GITHUB_SHA}.tar.gz"
+          cd "$RUNNER_TEMP/extracted/TwilightEcho-GPUI"
+          ./resources/automix-stems/7zz i > /dev/null
+          session=()
+          if [[ "$(uname -s)" == Linux ]]; then
+            session=(xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session --)
+          fi
+          env -u TWILIGHT_7ZA_EXE -u TE_AUTOMIX_MODELS ${session[@]+"${session[@]}"} \
+            ./twilight-echo-gpui --check-installation "$RUNNER_TEMP/installation-check"
+          cat "$RUNNER_TEMP/installation-check/installation-check.json"
+
+      - name: Upload the installation report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: installation-check-${{ matrix.artifact_suffix }}
+          path: ${{ runner.temp }}/installation-check
+          if-no-files-found: ignore
           retention-days: 14
