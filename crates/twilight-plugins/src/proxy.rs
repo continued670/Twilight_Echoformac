@@ -1020,14 +1020,25 @@ mod tests {
 
     #[test]
     fn only_probed_local_proxies_yield_failed_media_to_direct() {
-        for status in [StatusCode::INTERNAL_SERVER_ERROR, StatusCode::BAD_GATEWAY, StatusCode::FORBIDDEN, StatusCode::PROXY_AUTHENTICATION_REQUIRED] {
+        for status in [StatusCode::INTERNAL_SERVER_ERROR, StatusCode::BAD_GATEWAY, StatusCode::FORBIDDEN, StatusCode::PROXY_AUTHENTICATION_REQUIRED, StatusCode::FOUND, StatusCode::MOVED_PERMANENTLY] {
             assert!(media_retry_direct(ProxySource::LocalProbe, Some(status)), "{status}");
             assert!(!media_retry_direct(ProxySource::Configured, Some(status)), "{status}");
         }
         assert!(media_retry_direct(ProxySource::LocalProbe, None));
         assert!(!media_retry_direct(ProxySource::Configured, None));
-        for status in [StatusCode::OK, StatusCode::PARTIAL_CONTENT, StatusCode::FOUND] {
+        for status in [StatusCode::OK, StatusCode::PARTIAL_CONTENT] {
             assert!(!media_retry_direct(ProxySource::LocalProbe, Some(status)), "{status}");
         }
+    }
+
+    #[test]
+    fn markup_from_a_probed_port_is_not_media() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(reqwest::header::CONTENT_TYPE, "text/html; charset=utf-8".parse().unwrap());
+        assert!(super::is_markup_content(&headers));
+        headers.insert(reqwest::header::CONTENT_TYPE, "image/jpeg".parse().unwrap());
+        assert!(!super::is_markup_content(&headers));
+        headers.remove(reqwest::header::CONTENT_TYPE);
+        assert!(!super::is_markup_content(&headers));
     }
 }
