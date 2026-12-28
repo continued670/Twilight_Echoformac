@@ -1,5 +1,7 @@
 use objc2::rc::Retained;
-use objc2_app_kit::{NSFloatingWindowLevel, NSNormalWindowLevel, NSView, NSWindow};
+use objc2_app_kit::{
+    NSFloatingWindowLevel, NSNormalWindowLevel, NSView, NSWindow, NSWindowStyleMask,
+};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -28,6 +30,14 @@ impl Native {
             screen.origin.y + screen.size.height - f64::from(y) - size.height,
         );
         self.0.setFrame_display(NSRect::new(origin, size), true);
+    }
+
+    pub(super) fn borderless(&self) {
+        // GPUI's macOS backend always sets `Titled`, which makes AppKit draw a
+        // 1px frame around transparent companion popups (mini player, lyrics).
+        let mut mask = self.0.styleMask();
+        mask.remove(NSWindowStyleMask::Titled);
+        self.0.setStyleMask(mask);
     }
 
     pub(super) fn level(&self, above: bool, taskbar: bool) {

@@ -38,6 +38,7 @@ pub(crate) fn place(window: &mut Window, bounds: LogicalRect, cx: &App, token: &
             {
                 return;
             }
+            native.borderless();
             native.place(bounds.x, bounds.y, bounds.width, bounds.height);
         })
         .detach();
