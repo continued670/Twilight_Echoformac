@@ -885,8 +885,10 @@ pub fn smooth_visualizer_bands(
     dt_seconds: f32,
 ) -> Vec<f32> {
     let dt = dt_seconds.clamp(0.001, 0.15);
-    let attack = 1.0 - (-dt * 32.0).exp();
-    let release = 1.0 - (-dt * 10.0).exp();
+    // At the 20 Hz compact-visualizer cadence, attack ≈ 0.45 and release ≈ 0.22
+    // per sample: peaks follow the beat without snapping on every poll.
+    let attack = 1.0 - (-dt * 12.0).exp();
+    let release = 1.0 - (-dt * 5.0).exp();
     target
         .iter()
         .enumerate()

@@ -212,6 +212,17 @@ pub struct PluginRuntimeRegistrations {
     pub emitted_events: Vec<(String, Value)>,
 }
 
+/// Detects whether the plugin's `qishui-auth-v6.cjs` companion needs Electron's
+/// BrowserWindow/session APIs, which the pure-Rust GPUI host cannot provide.
+fn qishui_auth_requires_electron(plugin_root: &std::path::Path) -> bool {
+    let Ok(src) = std::fs::read_to_string(plugin_root.join("qishui-auth-v6.cjs")) else {
+        return false;
+    };
+    let uses_electron = src.contains("require('electron')") || src.contains("require(\"electron\")");
+    uses_electron
+        && (src.contains("BrowserWindow") || src.contains("session.fromPartition"))
+}
+
 /// Dependencies supplied into `install_twilight_host_api` for a single sandboxed plugin context.
 #[derive(Clone)]
 pub struct HostApiDeps {
@@ -691,13 +702,13 @@ pub fn install_twilight_host_api(
         })
         .collect();
 
-    // The fixed 0.4.6 QR companion uses Node and an Electron BrowserWindow. The
-    // provider itself has a Passport flow when those methods are absent; select
-    // it before issuing any challenge, not in response to denial or an MFA result.
-    let browser_qr_companion = deps.manifest.id == QISHUI_PLUGIN_ID
-        && deps.manifest.version == "0.4.6"
-        && deps.manifest.runtime_files.as_ref().is_some_and(|files|
-            files.iter().any(|p| p == "qishui-auth-v6.cjs") && files.iter().any(|p| p == "qishui-auth-v6"));
+    // Published `qishui-auth-v6.cjs` drives an Electron BrowserWindow
+    // (app.isReady, session.fromPartition, localStorage). The GPUI host has no
+    // Electron, so exposing that bridge fails; omit it for Electron-bound
+    // modules so the provider falls back to its own Passport QR flow.
+    let qishui_qr_available = deps.qishui_auth.has_external_qr_backend()
+        || (matches!(deps.manifest.id.as_str(), QISHUI_PLUGIN_ID | QQMUSIC_PLUGIN_ID)
+            && !qishui_auth_requires_electron(&shared.plugin_root));
     let meta_json = json!({
         "apiVersion": TWILIGHT_PLUGIN_API_VERSION,
         "plugin": {
@@ -711,7 +722,7 @@ pub fn install_twilight_host_api(
         "allProviderMethods": TWILIGHT_MEDIA_PROVIDER_METHODS.to_vec(),
         "enableInternalNcm": deps.manifest.id == INTERNAL_NCM_PLUGIN_ID,
         "officialNcmLoginAvailable": deps.official_ncm_login_available,
-        "enableQishuiQr": !browser_qr_companion || deps.qishui_auth.has_external_qr_backend(),
+        "enableQishuiQr": qishui_qr_available,
         "enableQishuiAuth": matches!(deps.manifest.id.as_str(), QISHUI_PLUGIN_ID | QQMUSIC_PLUGIN_ID),
         "enableQqmusicAuth": deps.manifest.id == QQMUSIC_PLUGIN_ID
             && (deps.qishui_auth.has_qqmusic_official_sign_in()
@@ -2052,5 +2063,17 @@ export default {
         assert_eq!(abort_res["cancelled"], true);
         assert!(cancel_observed.load(Ordering::Acquire));
         qq_inst.shutdown().await;
+    }
+
+    #[test]
+    fn qishui_electron_companion_is_detected() {
+        let dir = std::env::temp_dir().join(format!("te-qishui-electron-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("qishui-auth-v6.cjs");
+        std::fs::write(&file, "const { app, session } = require('electron'); new BrowserWindow({});").unwrap();
+        assert!(qishui_auth_requires_electron(&dir));
+        std::fs::write(&file, "module.exports = { getQrCode() {}, checkQrConnect() {} };").unwrap();
+        assert!(!qishui_auth_requires_electron(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

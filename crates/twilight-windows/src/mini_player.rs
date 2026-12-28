@@ -2428,7 +2428,7 @@ impl Render for MiniPlayerWindow {
             .id("mini-player-glass")
             .enabled(false)
             .corner_radius(px(pal.corner_radius))
-            .border_width(px(pal.border_width))
+            .border_width(px(0.0))
             .border_color(pal.border)
             .box_shadows(vec![])
             .fallback_bg(Hsla::transparent_black())

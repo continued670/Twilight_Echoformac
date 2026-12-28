@@ -548,7 +548,7 @@ fn compact_visualizer_bands_smooth_across_polls() {
     // Fast attack follows a rising band, slow release damps a one-frame spike
     // so jitter does not turn into visible flicker.
     let attack = smooth_visualizer_bands(&[0.2], &[1.0], 1.0 / 60.0);
-    assert!(attack[0] > 0.2 + 0.35 * (1.0 - 0.2));
+    assert!(attack[0] > 0.2 + 0.10 * (1.0 - 0.2) && attack[0] < 1.0);
     let release = smooth_visualizer_bands(&[0.9], &[0.0], 1.0 / 60.0);
     assert!(release[0] > 0.7 && release[0] < 0.9);
     let steady = smooth_visualizer_bands(&[0.5, 0.3], &[0.5, 0.3], 1.0 / 60.0);

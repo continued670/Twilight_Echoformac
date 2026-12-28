@@ -1255,34 +1255,6 @@ impl Render for DynamicIslandWindow {
                 .inset_0(),
             );
 
-        // The blog frames the open card with a two-pixel hairline ring, set two
-        // pixels outside the shell and cut back out with an inner pillow ring.
-        let ring_alpha = pose.panel_alpha.clamp(0.0, 1.0);
-        if ring_alpha > 0.001 {
-            surface = surface.child(
-                div()
-                    .absolute()
-                    .left(px(-2.))
-                    .top(px(-2.))
-                    .w(px(card_w + 4.))
-                    .h(px(card_h + 4.))
-                    .rounded(px(card_r + 2.))
-                    .border_2()
-                    .border_color(text_col.opacity(0.10 * ring_alpha)),
-            );
-            surface = surface.child(
-                div()
-                    .absolute()
-                    .left(px(2.))
-                    .top(px(2.))
-                    .w(px((card_w - 4.).max(0.)))
-                    .h(px((card_h - 4.).max(0.)))
-                    .rounded(px((card_r - 2.).max(0.)))
-                    .border_2()
-                    .border_color(css_to_hsla(&self.config.appearance.background_color, ring_alpha)),
-            );
-        }
-
         if pose.summary_alpha > 0.001 {
             let components = self.config.components;
             let show_copy = !components.cover

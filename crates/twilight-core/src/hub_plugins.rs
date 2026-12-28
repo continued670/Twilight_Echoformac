@@ -666,6 +666,13 @@ impl TwilightRuntime {
                     }
                 }))
             })?;
+        #[cfg(not(target_os = "windows"))]
+        if plugin_id == "com.twilightecho.tool.wallpaper-engine" {
+            return Err(CoreError::Plugin(PluginError::InvalidInput(match locale {
+                crate::i18n::AppLocale::ZhCn => "Wallpaper Engine 动态背景插件仅支持 Windows 版 Twilight Echo（依赖 Electron 与 app.asar 渲染桥），macOS 上不可用。".into(),
+                crate::i18n::AppLocale::EnUs => "The Wallpaper Engine dynamic wallpaper plugin is Windows-only (requires Electron and the app.asar bridge) and cannot run on macOS.".into(),
+            })));
+        }
         let field = |pointer: &str| raw_entry.pointer(pointer).and_then(Value::as_str).unwrap_or("");
         let market_version = field("/version");
         if !market_version_runs_here(plugin_id, market_version, field("/engines/twilightEcho")) {
